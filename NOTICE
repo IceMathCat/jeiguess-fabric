@@ -1,9 +1,13 @@
 JEIGuess Fabric
 =================
 
-This project is an independent Fabric 1.20.1 implementation inspired by
+JEIGuess Fabric is an independent Fabric 1.20.1 implementation inspired by
 JEIGuess by Maixr: https://github.com/Maixr/JEIGuess (MIT License).
-It uses JEI as its upstream recipe-viewer integration.
+The overlay presentation in OverlayController (palette, title/page/chip and
+help layout, source labels, badges and row rendering) was adapted from
+JEIGuess's SuggestOverlay, Copyright (c) 2026 Maixr, under the MIT License.
+The upstream license text is reproduced in THIRD_PARTY_NOTICES.md.
+This project uses JEI as its recipe-viewer integration.
 
 Bundled data: src/main/resources/assets/jeiguess/pinyin.tsv is generated
 from pinyin-data (https://github.com/mozillazg/pinyin-data) by taking the

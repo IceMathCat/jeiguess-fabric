@@ -5,11 +5,12 @@
 > [!IMPORTANT]
 > **AI 开发声明：** 本项目的源码、测试和文档由 **AI 编程助手** 在项目所有者的需求、反馈与发布授权下开发、修订和整理。AI 生成的内容可能仍有错误，使用前请阅读[开发与验证说明](docs/explanation/development-and-verification.md)。
 
-![JEIGuess Fabric 在 JEI 搜索框旁显示 zuanshi 的六条钻石物品建议](docs/assets/ui-fix-zuanshi.png)
+![JEIGuess Fabric 在 JEI 搜索框旁显示 zuanshi 的六条钻石物品建议；青色标题、黄色页码、紫色页签，第二条处于蓝色选中状态](docs/assets/overlay-zuanshi.png)
 
 ## 它能做什么
 
 - **打开搜索框就有快捷入口**：空白搜索框旁显示收藏、最近使用、常搜和推荐模组。
+ - **延续 JEIGuess 的界面语言**：近黑半透明面板、亮蓝描边、青色标题与彩色来源标签；输入时还可按来源切换页签。
 - **中文、拼音、首字母都能找**：例如输入 `zuanshi` 或 `zs`，会给出 JEI 中真实存在的物品建议。
 - **不只认识物品**：也能建议模组、物品标签，以及你在配置里写的自定义模组别名。
 - **一键应用**：选中的建议可以直接填进 JEI 搜索框；中键收藏，右键复制。
@@ -52,6 +53,6 @@
 
 ## 项目说明
 
-本项目是受 [Maixr/JEIGuess](https://github.com/Maixr/JEIGuess) 启发的独立 Fabric 实现，不是 JEI 官方组件，也没有照搬上游的全部功能；候选浮层由本模组自己绘制，不修改 JEI 的搜索存储。
+本项目是受 [Maixr/JEIGuess](https://github.com/Maixr/JEIGuess) 启发的独立 Fabric 实现，不是上游的完整移植，也不是 JEI 官方组件。候选浮层的配色、标题页签与帮助排版直接参照上游的 `SuggestOverlay`；搜索规则、候选引擎与 Fabric 输入接入是本项目自己的实现，且不修改 JEI 的搜索存储。
 
 代码与文档采用 [MIT License](LICENSE)；拼音数据来源和上游致谢见 [NOTICE](NOTICE) 与 [第三方许可全文](THIRD_PARTY_NOTICES.md)。欢迎提交 Issue 和 Pull Request，开发约定见[开发与验证说明](docs/explanation/development-and-verification.md)。

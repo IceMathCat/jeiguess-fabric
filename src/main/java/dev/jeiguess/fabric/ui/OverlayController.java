@@ -19,20 +19,34 @@ import java.util.List;
  * candidate slice are refreshed on every frame; input uses those last bounds.
  */
 public final class OverlayController {
-    private static final int PANEL_BACKGROUND = 0xF0121720;
-    private static final int PANEL_BORDER = 0xFF6F8BA8;
-    private static final int HEADER_BACKGROUND = 0xFF1D2735;
-    private static final int ROW_SELECTED = 0xFF2B5B88;
-    private static final int ROW_HOVER = 0xFF20394F;
-    private static final int TEXT_MAIN = 0xFFF2F6FA;
-    private static final int TEXT_MUTED = 0xFFA5B7CC;
-    private static final int TEXT_STATUS = 0xFFFFD27F;
-    private static final long STATUS_MILLIS = 2200L;
+    // Visual language follows Maixr/JEIGuess's SuggestOverlay (MIT): almost-black
+    // translucent panel, bright blue outline, cyan title, purple chip, gold hover
+    // accents and a blue selected row. Keep these values aligned with upstream;
+    // the surrounding engine, persistence and Fabric input lifecycle are ours.
+    private static final int PANEL_BACKGROUND = 0xF0101010;
+    private static final int PANEL_BORDER = 0xFF4A90D9;
+    private static final int ROW_SELECTED = 0xC02B6CB0;
+    private static final int HINT = 0xFF888888;
+    private static final int HELP_BACKGROUND = 0xF0181818;
+    private static final int HELP_TEXT = 0xFFDDDDDD;
+    private static final int TITLE_CYAN = 0xFF55FFFF;
+    private static final int PAGE_YELLOW = 0xFFFFFF55;
+    private static final int CHIP_PURPLE = 0xFFB07CE8;
+    private static final int HOVER_GOLD = 0xFFFFD700;
+    private static final String TITLE = "JEI Guess";
+    private static final String[] HELP_KEYS = {
+        "jeiguess.help.left", "jeiguess.help.middle", "jeiguess.help.right",
+        "jeiguess.help.move", "jeiguess.help.enter", "jeiguess.help.tab",
+        "jeiguess.help.pages", "jeiguess.help.chip", "jeiguess.help.ctrlTab",
+        "jeiguess.help.escape"
+    };
 
     private final ModContext context;
     private final SuggestionEngine engine = new SuggestionEngine();
     private GuiTextFieldFilter field;
     private List<Candidate> candidates = List.of();
+    private List<Candidate> allCandidates = List.of();
+    private CandidateKind filterKind;
     private int selected = -1;
     private int page;
     private boolean panelVisible;
@@ -44,9 +58,11 @@ public final class OverlayController {
     private boolean lastHoverSelected;
     private int lastMouseX = Integer.MIN_VALUE;
     private int lastMouseY = Integer.MIN_VALUE;
-    private String statusText = "";
-    private long statusUntil;
     private int swallowedReleaseButton = -1;
+    private int chipX;
+    private int chipWidth;
+    private int helpX;
+    private boolean helpHovered;
 
     // Geometry from the most recent render, in scaled screen pixels.
     private int panelX;
@@ -64,6 +80,8 @@ public final class OverlayController {
     public void reset() {
         field = null;
         candidates = List.of();
+        allCandidates = List.of();
+        filterKind = null;
         selected = -1;
         page = 0;
         panelVisible = false;
@@ -75,9 +93,11 @@ public final class OverlayController {
         lastHoverSelected = false;
         lastMouseX = Integer.MIN_VALUE;
         lastMouseY = Integer.MIN_VALUE;
-        statusText = "";
-        statusUntil = 0L;
         swallowedReleaseButton = -1;
+        chipX = 0;
+        chipWidth = 0;
+        helpX = 0;
+        helpHovered = false;
         visibleRows = 0;
     }
 
@@ -89,9 +109,11 @@ public final class OverlayController {
     private void hidePanel() {
         panelVisible = false;
         candidates = List.of();
+        allCandidates = List.of();
         selected = -1;
         lastHoverSelected = false;
         visibleRows = 0;
+        helpHovered = false;
     }
 
     private void deactivate() {
@@ -126,8 +148,8 @@ public final class OverlayController {
         if (queryChanged) {
             selected = -1;
             page = 0;
+            filterKind = null;
             lastHoverSelected = false;
-            statusUntil = 0L;
             lastMouseX = Integer.MIN_VALUE;
             lastMouseY = Integer.MIN_VALUE;
             if (!query.equals(suppressedQuery)) {
@@ -147,7 +169,8 @@ public final class OverlayController {
             hidePanel();
             return;
         }
-        candidates = List.copyOf(fresh);
+        allCandidates = List.copyOf(fresh);
+        applyFilter();
         panelVisible = true;
         pageSize = Math.max(1, Math.min(10, config.pageSize));
         if (selected >= candidates.size()) {
@@ -183,9 +206,75 @@ public final class OverlayController {
             && mouseY >= panelY && mouseY < panelY + panelHeight;
     }
 
+    private boolean isOverChip(double mouseX, double mouseY) {
+        int headerY = panelY + OverlayLayout.PADDING;
+        return panelVisible && mouseX >= chipX - 2 && mouseX <= chipX + chipWidth + 2
+            && mouseY >= headerY - 2 && mouseY <= headerY + 10;
+    }
+
+    private boolean isOverHelp(double mouseX, double mouseY) {
+        int headerY = panelY + OverlayLayout.PADDING;
+        int questionWidth = Minecraft.getInstance().font.width("?");
+        return panelVisible && mouseX >= helpX - 3 && mouseX <= helpX + questionWidth + 3
+            && mouseY >= headerY - 3 && mouseY <= headerY + 11;
+    }
+
+    /** Apply the optional source filter without touching the engine's mixed candidate list. */
+    private void applyFilter() {
+        if (filterKind == null) {
+            candidates = allCandidates;
+            return;
+        }
+        List<Candidate> filtered = new ArrayList<>();
+        for (Candidate candidate : allCandidates) {
+            if (candidate.kind() == filterKind) {
+                filtered.add(candidate);
+            }
+        }
+        if (filtered.isEmpty()) {
+            filterKind = null;
+            candidates = allCandidates;
+        } else {
+            candidates = List.copyOf(filtered);
+        }
+    }
+
+    /** Typed queries cycle through the sources they actually contain, then back to all. */
+    private void cycleFilter() {
+        if (allCandidates.isEmpty()) {
+            return;
+        }
+        List<CandidateKind> present = new ArrayList<>();
+        for (Candidate candidate : allCandidates) {
+            if (!present.contains(candidate.kind())) {
+                present.add(candidate.kind());
+            }
+        }
+        present.sort((left, right) -> Integer.compare(left.ordinal(), right.ordinal()));
+        int current = filterKind == null ? -1 : present.indexOf(filterKind);
+        filterKind = current + 1 >= present.size() ? null : present.get(current + 1);
+        page = 0;
+        selected = -1;
+        lastHoverSelected = false;
+        applyFilter();
+    }
+
+    private void activateChip() {
+        if (field == null) {
+            return;
+        }
+        if (field.getValue().trim().isEmpty()) {
+            changePage(1);
+        } else {
+            cycleFilter();
+        }
+    }
+
     private void setStatus(String translationKey, String argument) {
-        this.statusText = Component.translatable(translationKey, argument).getString();
-        this.statusUntil = System.currentTimeMillis() + STATUS_MILLIS;
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft != null && minecraft.player != null) {
+            minecraft.player.displayClientMessage(Component.translatable(translationKey, argument), true);
+        }
     }
 
     private boolean applyActive(boolean record) {
@@ -245,6 +334,8 @@ public final class OverlayController {
         }
         boolean noCommandModifiers = (modifiers & (GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_ALT | GLFW.GLFW_MOD_SUPER)) == 0;
         boolean enter = keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER;
+        boolean ctrlOnly = (modifiers & GLFW.GLFW_MOD_CONTROL) != 0
+            && (modifiers & (GLFW.GLFW_MOD_ALT | GLFW.GLFW_MOD_SUPER)) == 0;
         if (enter && noCommandModifiers) {
             if (panelVisible && selected >= 0) {
                 return applyActive(true);
@@ -254,6 +345,12 @@ public final class OverlayController {
                 context.recordSearch(field.getValue());
             }
             return false;
+        }
+        // Ctrl+Tab has the same meaning as clicking the bracketed chip: next page
+        // when the query is blank, otherwise cycle through the present sources.
+        if (panelVisible && ctrlOnly && keyCode == GLFW.GLFW_KEY_TAB) {
+            activateChip();
+            return true;
         }
         if (!noCommandModifiers) {
             return false;
@@ -305,6 +402,13 @@ public final class OverlayController {
         // otherwise vanilla handles the release after a middle-click favorite and the
         // inventory steals text-field focus, hiding the refreshed quick picks.
         swallowedReleaseButton = button;
+        if (helpHovered || isOverHelp(mouseX, mouseY)) {
+            return true;
+        }
+        if (isOverChip(mouseX, mouseY)) {
+            activateChip();
+            return true;
+        }
         int index = rowAt((int) mouseX, (int) mouseY);
         if (index < 0) {
             return true;
@@ -401,27 +505,29 @@ public final class OverlayController {
         }
 
         var font = minecraft.font;
-        String titleKey = field.getValue().trim().isEmpty() ? "jeiguess.title.empty" : "jeiguess.title.query";
-        String title = Component.translatable(titleKey).getString();
+        boolean blankQuery = field.getValue().trim().isEmpty();
         int pages = pageCount();
-        String pageLabel = pages > 1 ? Component.translatable("jeiguess.page", page + 1 + "/" + pages).getString() : "";
-        int textInset = OverlayLayout.PADDING + 5;
+        String pageLabel = pages > 1 ? (page + 1) + "/" + pages : "";
+        String chipText = "[" + chipLabel(blankQuery) + "]";
 
-        // Size the popup from its actual contents. In particular, a one-row
-        // quick-pick page must be one compact row high, not six empty slots.
-        int desiredWidth = Math.max(OverlayLayout.PREFERRED_WIDTH, OverlayLayout.PADDING * 2 + font.width(title));
-        if (!pageLabel.isEmpty()) {
-            desiredWidth = Math.max(desiredWidth, OverlayLayout.PADDING * 2 + font.width(title) + 6 + font.width(pageLabel));
-        }
+        // Size from the real page only. The header budget, bracketed source labels,
+        // right-aligned badges and compact height mirror upstream SuggestOverlay.
+        int headerWidth = OverlayLayout.PADDING * 4 + font.width(TITLE)
+            + (pageLabel.isEmpty() ? 0 : font.width(" ") + font.width(pageLabel))
+            + 6 + font.width(chipText) + 6 + font.width("?") + 6;
+        int desiredWidth = Math.max(OverlayLayout.PREFERRED_WIDTH, headerWidth);
         for (int index = start; index < end; index++) {
             Candidate candidate = candidates.get(index);
-            String kindTag = Component.translatable(candidate.kind().translationKey()).getString();
-            String detail = candidate.detail() == null ? "" : candidate.detail();
-            int rowWidth = textInset + font.width(kindTag) + 4 + font.width(candidate.label());
-            if (!detail.isEmpty()) {
-                rowWidth += 6 + font.width(detail);
+            String tag = kindTag(candidate.kind());
+            String badge = badgeFor(candidate);
+            int rowWidth = OverlayLayout.PADDING * 2 + font.width(candidate.label()) + 14;
+            if (!tag.isEmpty()) {
+                rowWidth += font.width(tag) + 3;
             }
-            desiredWidth = Math.max(desiredWidth, rowWidth + OverlayLayout.PADDING);
+            if (!badge.isEmpty()) {
+                rowWidth += font.width(badge) + 4;
+            }
+            desiredWidth = Math.max(desiredWidth, rowWidth);
         }
 
         OverlayLayout layout = OverlayLayout.place(
@@ -451,55 +557,121 @@ public final class OverlayController {
             }
         }
 
+        // Upstream draws a one-pixel blue frame outside the black translucent body.
+        graphics.fill(panelX - 1, panelY - 1, panelX + panelWidth + 1, panelY + panelHeight + 1, PANEL_BORDER);
         graphics.fill(panelX, panelY, panelX + panelWidth, panelY + panelHeight, PANEL_BACKGROUND);
-        graphics.fill(panelX, panelY, panelX + panelWidth, panelY + 1, PANEL_BORDER);
-        graphics.fill(panelX, panelY + panelHeight - 1, panelX + panelWidth, panelY + panelHeight, PANEL_BORDER);
-        graphics.fill(panelX, panelY, panelX + 1, panelY + panelHeight, PANEL_BORDER);
-        graphics.fill(panelX + panelWidth - 1, panelY, panelX + panelWidth, panelY + panelHeight, PANEL_BORDER);
-        graphics.fill(panelX + 1, panelY + 1, panelX + panelWidth - 1, rowsTop, HEADER_BACKGROUND);
 
-        String header = title;
-        int headerColor = TEXT_MAIN;
-        if (System.currentTimeMillis() < statusUntil && !statusText.isEmpty()) {
-            header = statusText;
-            headerColor = TEXT_STATUS;
-        }
-        int pageWidth = pageLabel.isEmpty() ? 0 : font.width(pageLabel) + 6;
-        int headerMax = panelWidth - OverlayLayout.PADDING * 2 - pageWidth;
-        graphics.drawString(font, fit(font, header, headerMax), panelX + OverlayLayout.PADDING, panelY + OverlayLayout.PADDING, headerColor, false);
+        int headerY = panelY + OverlayLayout.PADDING;
+        int cursorX = panelX + OverlayLayout.PADDING;
+        graphics.drawString(font, TITLE, cursorX, headerY, TITLE_CYAN, false);
+        cursorX += font.width(TITLE);
         if (!pageLabel.isEmpty()) {
-            graphics.drawString(font, pageLabel, panelX + panelWidth - OverlayLayout.PADDING - font.width(pageLabel), panelY + OverlayLayout.PADDING, TEXT_MUTED, false);
+            cursorX += font.width(" ");
+            graphics.drawString(font, pageLabel, cursorX, headerY, PAGE_YELLOW, false);
+            cursorX += font.width(pageLabel);
         }
+        cursorX += 6;
+        chipX = cursorX;
+        chipWidth = font.width(chipText);
+        graphics.drawString(font, chipText, chipX, headerY, isOverChip(mouseX, mouseY) ? HOVER_GOLD : CHIP_PURPLE, false);
+        helpX = panelX + panelWidth - OverlayLayout.PADDING - font.width("?");
+        helpHovered = isOverHelp(mouseX, mouseY);
+        graphics.drawString(font, "?", helpX, headerY, helpHovered ? HOVER_GOLD : HINT, false);
 
+        int nameRight = panelX + panelWidth - OverlayLayout.PADDING - 4;
+        int rowY = rowsTop;
         for (int index = start; index < end; index++) {
             Candidate candidate = candidates.get(index);
-            int rowY = rowsTop + (index - start) * OverlayLayout.ROW_HEIGHT;
-            if (index == selected) {
-                graphics.fill(panelX + 1, rowY, panelX + panelWidth - 1, rowY + OverlayLayout.ROW_HEIGHT - 1, ROW_SELECTED);
-            } else if (index == rowAt(mouseX, mouseY)) {
-                graphics.fill(panelX + 1, rowY, panelX + panelWidth - 1, rowY + OverlayLayout.ROW_HEIGHT - 1, ROW_HOVER);
+            boolean active = index == selected;
+            if (active) {
+                graphics.fill(panelX + 1, rowY - 1, panelX + panelWidth - 1, rowY + OverlayLayout.ROW_HEIGHT - 1, ROW_SELECTED);
             }
-            int accent = kindColor(candidate.kind());
-            graphics.fill(panelX + OverlayLayout.PADDING, rowY + 2, panelX + OverlayLayout.PADDING + 2, rowY + OverlayLayout.ROW_HEIGHT - 2, accent);
-            int textY = rowY + 2;
-            String kindTag = Component.translatable(candidate.kind().translationKey()).getString();
-            graphics.drawString(font, kindTag, panelX + textInset, textY, accent, false);
-            int labelX = panelX + textInset + font.width(kindTag) + 4;
-            String detail = candidate.detail() == null ? "" : candidate.detail();
-            int detailWidth = detail.isEmpty() ? 0 : font.width(detail);
-            int detailX = panelX + panelWidth - OverlayLayout.PADDING - detailWidth;
-            int labelMax = detailX - 4 - labelX;
-            if (labelMax < 24 && !detail.isEmpty()) {
-                detail = "";
-                detailWidth = 0;
-                labelMax = panelX + panelWidth - OverlayLayout.PADDING - labelX;
+            int baseColor = kindColor(candidate.kind());
+            int textX = panelX + OverlayLayout.PADDING;
+            String tag = kindTag(candidate.kind());
+            if (!tag.isEmpty()) {
+                graphics.drawString(font, tag, textX, rowY + 2, baseColor, false);
+                textX += font.width(tag) + 3;
             }
-            if (labelMax > 0) {
-                graphics.drawString(font, fit(font, candidate.label(), labelMax), labelX, textY, TEXT_MAIN, false);
+            String badge = badgeFor(candidate);
+            int badgeWidth = badge.isEmpty() ? 0 : font.width(badge) + 4;
+            String name = fit(font, candidate.label(), nameRight - textX - badgeWidth);
+            graphics.drawString(font, name, textX, rowY + 2, active ? 0xFFFFFFFF : baseColor, false);
+            if (!badge.isEmpty()) {
+                graphics.drawString(font, badge, nameRight - font.width(badge), rowY + 2, HINT, false);
             }
-            if (!detail.isEmpty()) {
-                graphics.drawString(font, fit(font, detail, Math.max(0, panelX + panelWidth - OverlayLayout.PADDING - labelX - 24)), detailX, textY, TEXT_MUTED, false);
+            rowY += OverlayLayout.ROW_HEIGHT;
+        }
+        if (helpHovered) {
+            drawHelp(graphics, minecraft, mouseX, mouseY);
+        }
+    }
+
+    private String chipLabel(boolean blankQuery) {
+        if (blankQuery) {
+            return Component.translatable("jeiguess.filter.mixed").getString();
+        }
+        if (filterKind == null) {
+            return Component.translatable("jeiguess.filter.all").getString();
+        }
+        return Component.translatable(filterKind.translationKey()).getString();
+    }
+
+    private static String kindTag(CandidateKind kind) {
+        // Upstream leaves plain item-name matches untagged and near-white. Source
+        // badges are bracketed and colored; item namespace is not shown as a badge.
+        if (kind == CandidateKind.ITEM) {
+            return "";
+        }
+        return "[" + Component.translatable(kind.translationKey()).getString() + "]";
+    }
+
+    private static String badgeFor(Candidate candidate) {
+        if (candidate.kind() == CandidateKind.FAVORITE) {
+            return "★";
+        }
+        if (candidate.kind() == CandidateKind.FREQUENT) {
+            String detail = candidate.detail();
+            if (detail.length() > 1 && detail.endsWith("x")) {
+                return "x" + detail.substring(0, detail.length() - 1);
             }
+            return detail;
+        }
+        return "";
+    }
+
+    private void drawHelp(GuiGraphics graphics, Minecraft minecraft, int mouseX, int mouseY) {
+        var font = minecraft.font;
+        List<String> lines = new ArrayList<>(HELP_KEYS.length);
+        int textWidth = 0;
+        for (String key : HELP_KEYS) {
+            String line = Component.translatable(key).getString();
+            lines.add(line);
+            textWidth = Math.max(textWidth, font.width(line));
+        }
+        int width = textWidth + OverlayLayout.PADDING * 2 + 2;
+        int height = lines.size() * (OverlayLayout.ROW_HEIGHT - 2) + OverlayLayout.PADDING * 2 + 2;
+        int x = Math.min(mouseX + 8, panelX + panelWidth - width);
+        if (x < 2) {
+            x = 2;
+        }
+        int y = Math.min(mouseY + 8, panelY + panelHeight - height);
+        if (y < 2) {
+            y = 2;
+        }
+        var pose = graphics.pose();
+        pose.pushPose();
+        try {
+            pose.translate(0, 0, 500);
+            graphics.fill(x - 1, y - 1, x + width + 1, y + height + 1, PANEL_BORDER);
+            graphics.fill(x, y, x + width, y + height, HELP_BACKGROUND);
+            int textY = y + OverlayLayout.PADDING + 1;
+            for (String line : lines) {
+                graphics.drawString(font, line, x + OverlayLayout.PADDING, textY, HELP_TEXT, false);
+                textY += OverlayLayout.ROW_HEIGHT - 2;
+            }
+        } finally {
+            pose.popPose();
         }
     }
 
@@ -520,13 +692,13 @@ public final class OverlayController {
 
     private static int kindColor(CandidateKind kind) {
         return switch (kind) {
-            case FAVORITE -> 0xFFFFD166;
-            case RECENT -> 0xFF7BDFF2;
-            case FREQUENT -> 0xFFB8F2A8;
-            case RECOMMENDED -> 0xFFFFB86B;
-            case MOD -> 0xFFC7A0FF;
-            case ITEM -> 0xFF8FD3FF;
-            case TAG -> 0xFFFF9EB5;
+            case FAVORITE -> 0xFFFFD700; // gold
+            case RECENT -> 0xFFC9A9B8;   // muted rose
+            case FREQUENT -> 0xFF4DD0E1; // cyan
+            case RECOMMENDED -> 0xFF81C784; // green
+            case MOD -> 0xFFFFA726;      // orange
+            case ITEM -> 0xFFE0E0E0;     // plain light grey, no source tag
+            case TAG -> 0xFF9ACD32;      // yellow-green
         };
     }
 }
