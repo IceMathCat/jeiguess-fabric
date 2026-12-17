@@ -1,0 +1,13 @@
+JEIGuess Fabric
+=================
+
+This project is an independent Fabric 1.20.1 implementation inspired by
+JEIGuess by Maixr: https://github.com/Maixr/JEIGuess (MIT License).
+It uses JEI as its upstream recipe-viewer integration.
+
+Bundled data: src/main/resources/assets/jeiguess/pinyin.tsv is generated
+from pinyin-data (https://github.com/mozillazg/pinyin-data) by taking the
+first reading, removing tone marks and normalizing the spelling.
+pinyin-data is Copyright (c) 2016 mozillazg and is distributed under the
+MIT License. The upstream license text is reproduced in
+THIRD_PARTY_NOTICES.md, which is also included in release jars.

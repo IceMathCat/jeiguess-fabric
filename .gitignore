@@ -1,0 +1,21 @@
+# Gradle / Loom
+.gradle/
+build/
+out/
+.tools/
+
+# Local test instances, backups and raw logs
+.test-run/
+evidence/
+*.log
+*-log*.txt
+
+# Local build products; release jars are attached to GitHub Releases
+dist/
+
+# Editors and OS files
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db

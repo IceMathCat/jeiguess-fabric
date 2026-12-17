@@ -1,0 +1,65 @@
+plugins {
+    id 'fabric-loom' version '1.17.20'
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = project.archives_base_name
+}
+
+repositories {
+    maven { name = 'BlameJared'; url = 'https://maven.blamejared.com/' }
+    mavenCentral()
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    // The mod jar itself carries the API and the internal overlay classes we hook.
+    // The separate common-api artifact duplicates those classes, so exclude it.
+    modImplementation("mezz.jei:jei-1.20.1-fabric:${project.jei_version}") {
+        exclude group: 'mezz.jei', module: 'jei-1.20.1-common-api'
+    }
+
+    testImplementation platform('org.junit:junit-bom:5.10.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') {
+        expand 'version': project.version
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 17
+    options.encoding = 'UTF-8'
+}
+
+test {
+    useJUnitPlatform()
+}
+
+java {
+    withSourcesJar()
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+jar {
+    from('LICENSE') {
+        rename { 'LICENSE_jeiguess_fabric' }
+    }
+    from('NOTICE') {
+        rename { 'NOTICE_jeiguess_fabric' }
+    }
+    from('THIRD_PARTY_NOTICES.md') {
+        rename { 'THIRD_PARTY_NOTICES_jeiguess_fabric.md' }
+    }
+}

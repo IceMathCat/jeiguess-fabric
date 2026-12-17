@@ -1,0 +1,16 @@
+{
+  "jeiguess.kind.favorite": "收藏",
+  "jeiguess.kind.recent": "最近",
+  "jeiguess.kind.frequent": "常搜",
+  "jeiguess.kind.recommended": "推荐",
+  "jeiguess.kind.mod": "模组",
+  "jeiguess.kind.item": "物品",
+  "jeiguess.kind.tag": "标签",
+  "jeiguess.title.empty": "JEIGuess · 收藏与历史",
+  "jeiguess.title.query": "JEIGuess · 搜索建议",
+  "jeiguess.hint": "↑↓ 选择 · 回车应用 · PgUp/PgDn 翻页 · 中键收藏 · 右键复制",
+  "jeiguess.page": "%s/%s",
+  "jeiguess.copied": "已复制: %s",
+  "jeiguess.favorited": "已收藏: %s",
+  "jeiguess.unfavorited": "已取消收藏: %s"
+}

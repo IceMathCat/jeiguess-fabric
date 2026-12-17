@@ -1,0 +1,16 @@
+{
+  "jeiguess.kind.favorite": "FAV",
+  "jeiguess.kind.recent": "RECENT",
+  "jeiguess.kind.frequent": "FREQ",
+  "jeiguess.kind.recommended": "PICK",
+  "jeiguess.kind.mod": "MOD",
+  "jeiguess.kind.item": "ITEM",
+  "jeiguess.kind.tag": "TAG",
+  "jeiguess.title.empty": "JEIGuess · Favorites & history",
+  "jeiguess.title.query": "JEIGuess · Suggestions",
+  "jeiguess.hint": "↑↓ select · Enter apply · PgUp/PgDn page · Middle favorite · Right copy",
+  "jeiguess.page": "%s/%s",
+  "jeiguess.copied": "Copied: %s",
+  "jeiguess.favorited": "Saved: %s",
+  "jeiguess.unfavorited": "Removed: %s"
+}

@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "jeiguess",
+  "version": "${version}",
+  "name": "JEIGuess Fabric",
+  "description": "Contextual favorites, local search history and mod/tag/item name suggestions inside JEI's search box.",
+  "authors": ["JEIGuess Fabric contributors"],
+  "contributors": ["Maixr (original JEIGuess idea)"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["dev.jeiguess.fabric.JeiGuessClient"],
+    "jei_mod_plugin": ["dev.jeiguess.fabric.jei.JeiGuessPlugin"]
+  },
+  "mixins": ["jeiguess.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.16.14",
+    "minecraft": "~1.20.1",
+    "java": ">=17",
+    "fabric-api": "*",
+    "jei": ">=15.75.0"
+  }
+}
